@@ -8,14 +8,15 @@ A one-page overview of the RAVAN Screener 2.0 paper forward test, started 27 Dec
 
 - Signals: "Buy Normal" opens a long, "Sell Normal" opens a short. Once per bar close, normal candles.
 - 28 charts: ETH, BTC, BNB, XRP, SOL, TRX, HYPE, ZEC and DOGE on 30m, 45m and 1h, plus ETH on 15m.
-- $1,000 per trade, no leverage, 0.05% fee per side ($1 per round trip).
-- A trade stays open until the opposite signal on the same coin and timeframe.
+- **No-leverage test:** $1,000 per trade on every chart, 0.05% fee per side, exit on the opposite signal.
+- **$10,000 account:** 5% margin at 5x, at most 10 open trades, 0.05% fee per side, exit on a moving stop or the opposite signal.
+- **Moving stop:** starts 2 ATR away (never more than 4%), moves just past entry at 1.5 ATR profit, then trails 2 ATR behind the best price. It never moves back.
 
 ## Data
 
 | Piece | Where |
 |---|---|
-| Trades and decisions | Sheet tabs published to the web: Scoreboard, Decisions, Trades 15m/30m/45m/1h |
+| Trades and decisions | Sheet tabs published to the web: Scoreboard, Decisions, Trades 15m/30m/45m/1h, Leveraged Account, Leveraged Trades, Stop Lab |
 | Live prices | Binance public market data (`data-api.binance.vision`) |
 
 The raw alert log and the Control tab are **not** published.

@@ -3,7 +3,7 @@
 // and add a line to TRADE_TABS with the tab's gid.
 window.DASH_CONFIG = {
   title: "RAVAN paper trading",
-  subtitle: "RAVAN Screener 2.0, Buy/Sell Normal signals · $1,000 per trade · $1 fees per round trip",
+  subtitle: "RAVAN Screener 2.0, Buy/Sell Normal signals · two paper accounts side by side",
 
   // Published-to-web id of the Google Sheet (the part after /d/e/)
   publishedId: "2PACX-1vQoefKPRX6pdJOZfkfbRSNAOg9OyZmyTTqIxfwJLe4mcBCyyFr-mD5tWI9QZQa_yJNY-M-HN5eaw_3W",
@@ -18,6 +18,11 @@ window.DASH_CONFIG = {
     { name: "Trades 45m", gid: "45", tf: 45 },
     { name: "Trades 1h", gid: "60", tf: 60 }
   ],
+
+  // The $10,000 paper account with 5x leverage and a moving stop.
+  LEV: { tradesGid: "500", labGid: "501", accountGid: "503", start: 10000 },
+  // Capital the $1,000-per-trade test needs if all 28 charts are open at once.
+  plainCapital: 28000,
 
   // When the test started (IST), shown on the page.
   startedAt: "12/27/2026 1:05:00",

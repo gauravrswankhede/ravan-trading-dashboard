@@ -29,6 +29,50 @@
 
   <p id="strat-note" class="muted small started"></p>
 
+  <section class="card">
+    <div class="card-h">
+      <h2>Side by side</h2>
+      <p class="muted small">Same RAVAN signals, two ways of trading them</p>
+    </div>
+    <div class="table-scroll"><table class="tbl cmp" id="cmp"></table></div>
+    <p class="muted small" id="cmp-note"></p>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="card-h">
+        <h2>Return on capital</h2>
+        <p class="muted small">Closed trades, after fees</p>
+      </div>
+      <div class="chart-box"><canvas id="cmpchart"></canvas></div>
+    </section>
+    <section class="card">
+      <div class="card-h">
+        <h2>Which stop works best?</h2>
+        <p class="muted small">Every signal, $1,000 each</p>
+      </div>
+      <div class="table-scroll"><table class="tbl lab" id="lab"></table></div>
+      <p class="muted small">Only signals finished in all four versions are counted, so the comparison is fair.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>$10,000 account: open trades</h2>
+      <p class="muted small" id="lev-note"></p>
+    </div>
+    <div class="table-scroll"><table class="tbl" id="levopen"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>$10,000 account: closed trades</h2>
+      <p class="muted small">Latest 50</p>
+    </div>
+    <div class="table-scroll"><table class="tbl" id="levclosed"></table></div>
+  </section>
+
+  <h2 class="sect">$1,000 per trade, no leverage</h2>
   <section class="kpis" id="kpis" aria-label="Key numbers"></section>
 
   <section class="card">
@@ -67,7 +111,7 @@
 
   <section class="card">
     <div class="card-h">
-      <h2>Open trades</h2>
+      <h2>$1,000 test: open trades</h2>
       <p class="muted small" id="open-note">Marked to the latest Binance price</p>
     </div>
     <div class="table-scroll"><table class="tbl" id="open"></table></div>
@@ -75,7 +119,7 @@
 
   <section class="card">
     <div class="card-h">
-      <h2>All trades</h2>
+      <h2>$1,000 test: all trades</h2>
       <div class="filters">
         <select id="f-coin" aria-label="Coin"></select>
         <select id="f-tf" aria-label="Timeframe"></select>

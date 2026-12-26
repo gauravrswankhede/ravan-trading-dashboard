@@ -5,7 +5,7 @@
   const TF_LABEL = { 5: "5m", 15: "15m", 30: "30m", 45: "45m", 60: "1h", 240: "4h", 1440: "1D" };
   const tfLabel = (m) => TF_LABEL[m] || m + "m";
   let state = { trades: [], charts: {}, decisions: [], prices: {}, eqMode: "live", shown: 50, allTrades: [] };
-  let eqChart, rankChart;
+  let eqChart, rankChart, cmpChart;
 
   // ---------- helpers ----------
   function csvUrl(gid) {
@@ -55,8 +55,8 @@
   async function load() {
     $("updated").textContent = "Updating…";
     try {
-      const [sb, dec, ...tabs] = await Promise.all([
-        fetchCSV(C.scoreboardGid), fetchCSV(C.decisionsGid), ...C.TRADE_TABS.map((t) => fetchCSV(t.gid))
+      const [sb, dec, lt, lab, acc, ...tabs] = await Promise.all([
+        fetchCSV(C.scoreboardGid), fetchCSV(C.decisionsGid), fetchCSV(C.LEV.tradesGid), fetchCSV(C.LEV.labGid), fetchCSV(C.LEV.accountGid), ...C.TRADE_TABS.map((t) => fetchCSV(t.gid))
       ]);
       // scoreboard: status per chart
       const charts = {};
@@ -84,6 +84,9 @@
         });
       });
       state.allTrades = trades; state.charts = charts; applyStrategy();
+      state.lev = lt.slice(1).filter((r) => r[0] && r[2]).map(levTrade);
+      state.lab = lab.slice(1).filter((r) => r[0] && r[2]).map(levTrade);
+      state.acct = Object.fromEntries(acc.slice(1).filter((r) => r[0]).map((r) => [r[0], r[1]]));
       state.decisions = dec.slice(1).filter((r) => r[0]);
       await loadPrices();
       render();
@@ -96,8 +99,20 @@
     }
   }
 
+  function levTrade(r) {
+    return { id: r[0], side: r[1], symbol: r[2], coin: coinOf(r[2]), tf: num(r[3]), entryTime: parseTime(r[4]), entry: num(r[5]),
+      exitTime: parseTime(r[6]), exit: num(r[7]), move: num(r[8]), pnl: num(r[9]), result: r[10], status: r[11],
+      margin: num(r[12]), notional: num(r[13]), stop: num(r[15]), stage: r[17], reason: r[18], raw: r[19], version: r[23] };
+  }
+  function levUnreal(t) {
+    const p = state.prices[t.symbol.replace(/^.*:/, "")];
+    if (p == null || !t.entry) return null;
+    const mv = (t.side === "LONG" ? 1 : -1) * (p - t.entry) / t.entry;
+    return { price: p, move: mv, pnl: t.notional * mv - t.notional * 0.001 };
+  }
+
   async function loadPrices() {
-    const syms = [...new Set(state.allTrades.filter((t) => t.status === "open" && /BINANCE/i.test(t.symbol)).map((t) => t.symbol.replace(/^.*:/, "")))];
+    const syms = [...new Set([...state.allTrades, ...state.lev].filter((t) => t.status === "open" && /BINANCE/i.test(t.symbol)).map((t) => t.symbol.replace(/^.*:/, "")))];
     if (!syms.length || !C.livePriceUrl) return;
     try {
       const r = await fetch(C.livePriceUrl + "?symbols=" + encodeURIComponent(JSON.stringify(syms)));
@@ -108,7 +123,7 @@
 
   function applyStrategy() {
     state.trades = state.allTrades;
-    $("strat-note").textContent = "Test started " + fmtTime(parseTime(C.startedAt)) + " IST. Each trade closes on the opposite signal.";
+    $("strat-note").textContent = "Test started " + fmtTime(parseTime(C.startedAt)) + " IST. Paper trading only.";
   }
 
   function unreal(t) {
@@ -143,7 +158,75 @@
       ["Open trades", String(open.length), "", "Unrealised " + money(ur)],
       ["All charts incl. paused", money(sA.pnl), cls(sA.pnl), sA.closed + " trades incl. " + (nAll - nLive) + " paused charts"]
     ].map(([l, v, c, s]) => `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join("");
+    renderCompare(); renderLab(); renderLev();
     renderHeat(); renderEquity(); renderRanking(); renderOpen(open); renderFilters(); renderTrades(); renderDecisions();
+  }
+
+  function drop(list, start) {
+    let run = start, peak = start, worst = 0;
+    series(list).forEach((p) => { run = start + p.y; peak = Math.max(peak, run); worst = Math.min(worst, (run - peak) / peak); });
+    return worst;
+  }
+  function renderCompare() {
+    const A = state.trades, B = state.lev, a = stats(A), b = stats(B);
+    const ao = A.filter((t) => t.status === "open"), bo = B.filter((t) => t.status === "open");
+    const au = ao.map(unreal).filter(Boolean).reduce((s, u) => s + u.pnl, 0), bu = bo.map(levUnreal).filter(Boolean).reduce((s, u) => s + u.pnl, 0);
+    const p2 = (n) => n == null ? "–" : (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(n * 100).toFixed(2) + "%";
+    const per = (l) => { const c = l.filter((t) => t.status === "closed" && t.pnl != null); return c.length ? c.reduce((s, t) => s + t.pnl / (t.notional || C.tradeSize), 0) / c.length : null; };
+    const row = (l, x, y, cx, cy) => `<tr><td>${l}</td><td class="num ${cx || ""}">${x}</td><td class="num ${cy || ""}">${y}</td></tr>`;
+    const rA = (a.pnl + au) / C.plainCapital, rB = (b.pnl + bu) / C.LEV.start;
+    $("cmp").innerHTML = "<tr><th></th><th class='num'>$1,000 per trade, no leverage</th><th class='num'>$10,000 account, 5x</th></tr>" +
+      row("How it trades", "All 28 charts, exit on opposite signal", "5% margin, max 10 trades, moving stop") +
+      row("Total P&amp;L incl. open trades", money(a.pnl + au), money(b.pnl + bu), cls(a.pnl + au), cls(b.pnl + bu)) +
+      row("Return on capital", p2(rA), p2(rB), cls(rA), cls(rB)) +
+      row("Closed P&amp;L after fees", money(a.pnl), money(b.pnl), cls(a.pnl), cls(b.pnl)) +
+      row("Closed trades", a.closed, b.closed) + row("Open trades", ao.length, bo.length + " of " + (state.acct["Max open trades"] || 10)) +
+      row("Win rate", pct(a.wr), pct(b.wr)) + row("Profit factor", a.pf == null ? "–" : a.pf.toFixed(2), b.pf == null ? "–" : b.pf.toFixed(2)) +
+      row("Average result per trade (% of position)", p2(per(A)), p2(per(B)), cls(per(A)), cls(per(B))) +
+      row("Biggest fall from peak (closed)", p2(drop(A, C.plainCapital)), p2(drop(B, C.LEV.start)));
+    $("cmp-note").textContent = "The no-leverage test needs up to $28,000 if every chart is open, so its return is measured on that. The 5x account is measured on $10,000.";
+    const all = [...series(A).map((p) => ({ x: p.x, a: p.y / C.plainCapital * 100 })), ...series(B).map((p) => ({ x: p.x, b: p.y / C.LEV.start * 100 }))].sort((m, n) => m.x - n.x);
+    let la = 0, lb = 0; const pa = [0], pb = [0], lab = ["Start"];
+    all.forEach((p) => { if (p.a != null) la = p.a; if (p.b != null) lb = p.b; pa.push(+la.toFixed(3)); pb.push(+lb.toFixed(3)); lab.push(fmtTime(p.x)); });
+    if (cmpChart) cmpChart.destroy();
+    const ds = (label, data, col) => ({ label, data, borderColor: col, backgroundColor: col, pointRadius: 0, borderWidth: 2, stepped: true });
+    cmpChart = new Chart($("cmpchart"), { type: "line", data: { labels: lab, datasets: [ds("No leverage", pa, "#60a5fa"), ds("5x account", pb, "#f59e0b")] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: tickColor, boxWidth: 12 } }, tooltip: { callbacks: { label: (c) => c.dataset.label + " " + c.parsed.y.toFixed(2) + "%" } } },
+        scales: { x: { ticks: { color: tickColor, maxTicksLimit: 6 }, grid: { color: gridColor } }, y: { ticks: { color: tickColor, callback: (v) => +v.toFixed(2) + "%" }, grid: { color: gridColor } } } } });
+  }
+
+  function renderLab() {
+    const by = {};
+    state.lab.forEach((t) => { (by[t.raw] = by[t.raw] || {})[t.version] = t; });
+    const bare = (t) => t.symbol.replace(/^.*:/, "");
+    const plain = (x) => state.allTrades.find((t) => bare(t) === bare(x) && t.tf === x.tf && t.side === x.side && Math.abs(t.entryTime - x.entryTime) < 5 * 60000);
+    const sets = { TIGHT: [], BASE: [], WIDE: [], NONE: [] };
+    Object.values(by).forEach((g) => {
+      const any = g.BASE; if (!any) return;
+      const n = plain(any);
+      const four = [g.TIGHT, g.BASE, g.WIDE, n];
+      if (four.every((t) => t && t.status === "closed" && t.pnl != null)) ["TIGHT", "BASE", "WIDE", "NONE"].forEach((k, i) => sets[k].push(four[i]));
+    });
+    const name = { TIGHT: "Tight (1.5 ATR)", BASE: "Medium (2 ATR)", WIDE: "Wide (3 ATR)", NONE: "No stop" };
+    const used = { 1.5: "TIGHT", 2: "BASE", 3: "WIDE" }[num(state.acct.START_ATR)];
+    if (used) name[used] += " · in use";
+    const n = sets.BASE.length;
+    $("lab").innerHTML = "<tr><th>Stop</th><th class='num'>Trades</th><th class='num'>Win rate</th><th class='num'>P&amp;L</th></tr>" +
+      Object.keys(sets).map((k) => { const s = stats(sets[k]); return `<tr><td>${name[k]}</td><td class="num">${n}</td><td class="num">${pct(s.wr)}</td><td class="num ${cls(s.pnl)}">${n ? money(s.pnl) : "–"}</td></tr>`; }).join("");
+  }
+
+  function renderLev() {
+    const ac = state.acct, open = state.lev.filter((t) => t.status === "open"), closed = state.lev.filter((t) => t.status === "closed").sort((a, b) => b.exitTime - a.exitTime);
+    $("lev-note").textContent = "Balance " + money(num(ac["Balance (closed trades)"]), false) + " · margin in use " + money(num(ac["Margin in use"]), false) + " · " +
+      (ac.Status === "ACTIVE" ? "taking new trades" : "PAUSED by the safety brake") + " · stops checked " + fmtTime(parseTime(ac["Last run"]));
+    const chart = (t) => `<td>${esc(t.coin)} ${tfLabel(t.tf)}</td><td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${t.side}</span></td>`;
+    $("levopen").innerHTML = open.length ? "<tr><th>Chart</th><th>Side</th><th>Opened</th><th class='num'>Position</th><th class='num'>Entry</th><th class='num'>Now</th><th class='num'>Stop</th><th>Stop stage</th><th class='num'>Unrealised</th></tr>" +
+      open.map((t) => { const u = levUnreal(t); return `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td><td class="num">${money(t.notional, false)}</td><td class="num">${t.entry}</td><td class="num">${u ? u.price : "–"}</td>
+        <td class="num">${t.stop == null ? "–" : +t.stop.toPrecision(7)}</td><td><span class="tag ${t.stage === "Initial stop" ? "paused" : "lock"}">${esc(t.stage)}</span></td><td class="num ${u ? cls(u.pnl) : ""}">${u ? money(u.pnl) : "–"}</td></tr>`; }).join("") : `<tr><td class="empty">No open trades right now</td></tr>`;
+    $("levclosed").innerHTML = closed.length ? "<tr><th>Chart</th><th>Side</th><th>Entry</th><th>Exit</th><th class='num'>Entry price</th><th class='num'>Exit price</th><th>Why it closed</th><th class='num'>Move</th><th class='num'>P&amp;L</th></tr>" +
+      closed.slice(0, 50).map((t) => `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td><td>${fmtTime(t.exitTime)}</td><td class="num">${t.entry}</td><td class="num">${+Number(t.exit).toPrecision(7)}</td><td>${esc(t.reason)}</td>
+        <td class="num ${cls(t.move)}">${t.move == null ? "–" : t.move.toFixed(2) + "%"}</td><td class="num ${cls(t.pnl)}">${money(t.pnl)}</td></tr>`).join("") : `<tr><td class="empty">No closed trades yet</td></tr>`;
   }
 
   function renderHeat() {
