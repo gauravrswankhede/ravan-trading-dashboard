@@ -21,8 +21,9 @@ window.DASH_CONFIG = {
 
   // The $10,000 paper account with 5x leverage and a moving stop.
   LEV: { tradesGid: "500", labGid: "501", accountGid: "503", start: 10000 },
-  // Capital the $1,000-per-trade test needs if all 28 charts are open at once.
-  plainCapital: 28000,
+  // Capital the $1,000 test needs with its maximum of 10 trades open.
+  plainCapital: 10000,
+  plainMaxOpen: 10,
 
   // When the test started (IST), shown on the page.
   startedAt: "12/27/2026 1:05:00",

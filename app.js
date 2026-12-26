@@ -176,15 +176,15 @@
     const row = (l, x, y, cx, cy) => `<tr><td>${l}</td><td class="num ${cx || ""}">${x}</td><td class="num ${cy || ""}">${y}</td></tr>`;
     const rA = (a.pnl + au) / C.plainCapital, rB = (b.pnl + bu) / C.LEV.start;
     $("cmp").innerHTML = "<tr><th></th><th class='num'>$1,000 per trade, no leverage</th><th class='num'>$10,000 account, 5x</th></tr>" +
-      row("How it trades", "All 28 charts, exit on opposite signal", "5% margin, max 10 trades, moving stop") +
+      row("How it trades", "Max 10 trades, exit on opposite signal", "5% margin, max 10 trades, moving stop") +
       row("Total P&amp;L incl. open trades", money(a.pnl + au), money(b.pnl + bu), cls(a.pnl + au), cls(b.pnl + bu)) +
       row("Return on capital", p2(rA), p2(rB), cls(rA), cls(rB)) +
       row("Closed P&amp;L after fees", money(a.pnl), money(b.pnl), cls(a.pnl), cls(b.pnl)) +
-      row("Closed trades", a.closed, b.closed) + row("Open trades", ao.length, bo.length + " of " + (state.acct["Max open trades"] || 10)) +
+      row("Closed trades", a.closed, b.closed) + row("Open trades", ao.length + " of " + C.plainMaxOpen, bo.length + " of " + (state.acct["Max open trades"] || 10)) +
       row("Win rate", pct(a.wr), pct(b.wr)) + row("Profit factor", a.pf == null ? "–" : a.pf.toFixed(2), b.pf == null ? "–" : b.pf.toFixed(2)) +
       row("Average result per trade (% of position)", p2(per(A)), p2(per(B)), cls(per(A)), cls(per(B))) +
       row("Biggest fall from peak (closed)", p2(drop(A, C.plainCapital)), p2(drop(B, C.LEV.start)));
-    $("cmp-note").textContent = "The no-leverage test needs up to $28,000 if every chart is open, so its return is measured on that. The 5x account is measured on $10,000.";
+    $("cmp-note").textContent = "Both accounts take at most 10 trades at a time and are measured on $10,000.";
     const all = [...series(A).map((p) => ({ x: p.x, a: p.y / C.plainCapital * 100 })), ...series(B).map((p) => ({ x: p.x, b: p.y / C.LEV.start * 100 }))].sort((m, n) => m.x - n.x);
     let la = 0, lb = 0; const pa = [0], pb = [0], lab = ["Start"];
     all.forEach((p) => { if (p.a != null) la = p.a; if (p.b != null) lb = p.b; pa.push(+la.toFixed(3)); pb.push(+lb.toFixed(3)); lab.push(fmtTime(p.x)); });
@@ -199,13 +199,9 @@
   function renderLab() {
     const by = {};
     state.lab.forEach((t) => { (by[t.raw] = by[t.raw] || {})[t.version] = t; });
-    const bare = (t) => t.symbol.replace(/^.*:/, "");
-    const plain = (x) => state.allTrades.find((t) => bare(t) === bare(x) && t.tf === x.tf && t.side === x.side && Math.abs(t.entryTime - x.entryTime) < 5 * 60000);
     const sets = { TIGHT: [], BASE: [], WIDE: [], NONE: [] };
     Object.values(by).forEach((g) => {
-      const any = g.BASE; if (!any) return;
-      const n = plain(any);
-      const four = [g.TIGHT, g.BASE, g.WIDE, n];
+      const four = [g.TIGHT, g.BASE, g.WIDE, g.NONE];
       if (four.every((t) => t && t.status === "closed" && t.pnl != null)) ["TIGHT", "BASE", "WIDE", "NONE"].forEach((k, i) => sets[k].push(four[i]));
     });
     const name = { TIGHT: "Tight (1.5 ATR)", BASE: "Medium (2 ATR)", WIDE: "Wide (3 ATR)", NONE: "No stop" };
