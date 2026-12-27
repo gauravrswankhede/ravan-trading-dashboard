@@ -176,7 +176,7 @@
     const row = (l, x, y, cx, cy) => `<tr><td>${l}</td><td class="num ${cx || ""}">${x}</td><td class="num ${cy || ""}">${y}</td></tr>`;
     const rA = (a.pnl + au) / C.plainCapital, rB = (b.pnl + bu) / C.LEV.start;
     $("cmp").innerHTML = "<tr><th></th><th class='num'>$1,000 per trade, no leverage</th><th class='num'>$10,000 account, 5x</th></tr>" +
-      row("How it trades", "Max 10 trades, exit on opposite signal", "5% margin, max 10 trades, moving stop") +
+      row("How it trades", "Max 10 trades, exit on opposite signal", "10% margin, max 10 trades, moving stop") +
       row("Total P&amp;L incl. open trades", money(a.pnl + au), money(b.pnl + bu), cls(a.pnl + au), cls(b.pnl + bu)) +
       row("Return on capital", p2(rA), p2(rB), cls(rA), cls(rB)) +
       row("Closed P&amp;L after fees", money(a.pnl), money(b.pnl), cls(a.pnl), cls(b.pnl)) +

@@ -9,7 +9,7 @@ A one-page overview of the paper forward test of [AI-SuperTrend (KNN Machine Lea
 - Signals: the indicator's confirmed "Long" and "Short" alerts (SuperTrend direction and KNN prediction agree, at least 90% confidence). Standard settings, once per bar close, normal candles.
 - 36 charts: ETH, BTC, BNB, XRP, SOL, TRX, HYPE, ZEC and DOGE on 15m, 30m, 45m and 1h.
 - **No-leverage test:** $1,000 per trade, at most 10 open trades, 0.05% fee per side, exit on the opposite signal.
-- **$10,000 account:** 5% margin at 5x, at most 10 open trades, 0.05% fee per side, exit on a moving stop or the opposite signal.
+- **$10,000 account:** 10% margin at 5x, at most 10 open trades, 0.05% fee per side, exit on a moving stop or the opposite signal.
 - **Moving stop:** starts 2 ATR away (never more than 4%), moves just past entry at 1.5 ATR profit, then trails 2 ATR behind the best price. It never moves back.
 
 ## Data
