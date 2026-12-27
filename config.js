@@ -2,8 +2,8 @@
 // publish its trade tab from the Google Sheet (File > Share > Publish to web)
 // and add a line to TRADE_TABS with the tab's gid.
 window.DASH_CONFIG = {
-  title: "RAVAN paper trading",
-  subtitle: "RAVAN Screener 2.0, Buy/Sell Normal signals · two paper accounts side by side",
+  title: "KNN SuperTrend paper trading",
+  subtitle: "AI-SuperTrend (KNN Machine Learning), confirmed Long/Short signals · two paper accounts side by side",
 
   // Published-to-web id of the Google Sheet (the part after /d/e/)
   publishedId: "2PACX-1vQoefKPRX6pdJOZfkfbRSNAOg9OyZmyTTqIxfwJLe4mcBCyyFr-mD5tWI9QZQa_yJNY-M-HN5eaw_3W",
@@ -26,7 +26,7 @@ window.DASH_CONFIG = {
   plainMaxOpen: 10,
 
   // When the test started (IST), shown on the page.
-  startedAt: "12/27/2026 1:05:00",
+  startedAt: "12/27/2026 6:40:00",
 
   tradeSize: 1000,
   feePerTrade: 1,
