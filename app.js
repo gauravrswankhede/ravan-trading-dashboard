@@ -2,15 +2,20 @@
   "use strict";
   const C = window.DASH_CONFIG;
   const $ = (id) => document.getElementById(id);
-  const TF_LABEL = { 5: "5m", 15: "15m", 30: "30m", 45: "45m", 60: "1h", 240: "4h", 1440: "1D" };
+  const TF_LABEL = { 5: "5m", 15: "15m", 30: "30m", 60: "1h" };
   const tfLabel = (m) => TF_LABEL[m] || m + "m";
-  let state = { trades: [], charts: {}, decisions: [], prices: {}, eqMode: "live", shown: 50, allTrades: [] };
-  let eqChart, rankChart, cmpChart;
+  const EXITS = {
+    PLAN: "The plan: 0.25% / 0.40%, stop 0.40%",
+    WIDE_STOP: "Same targets, stop 1.0%",
+    RUNNER: "Let it run: trail 1% after +1.5%",
+    REVERSE: "Wait for the reverse signal"
+  };
+  const state = { trades: [], lab: [], acct: {}, decisions: [], prices: {}, shown: 50 };
+  let eqChart;
+  const gridColor = "rgba(142,152,189,.12)", tickColor = "#8e98bd";
 
   // ---------- helpers ----------
-  function csvUrl(gid) {
-    return "https://docs.google.com/spreadsheets/d/e/" + C.publishedId + "/pub?single=true&output=csv&gid=" + gid + "&t=" + Date.now();
-  }
+  const csvUrl = (gid) => "https://docs.google.com/spreadsheets/d/e/" + C.publishedId + "/pub?single=true&output=csv&gid=" + gid + "&t=" + Date.now();
   function parseCSV(text) {
     const rows = []; let row = [], f = "", q = false;
     for (let i = 0; i < text.length; i++) {
@@ -27,8 +32,8 @@
     return rows;
   }
   const num = (s) => { if (s == null || s === "" || s === "-") return null; const n = parseFloat(String(s).replace(/[$,%\s]/g, "")); return isNaN(n) ? null : n; };
-  const money = (n, sign = true) => n == null ? "–" : (n < 0 ? "−$" : (sign && n > 0 ? "+$" : "$")) + Math.abs(n).toFixed(2);
-  const money0 = (n) => n == null ? "–" : (n < 0 ? "−$" : n > 0 ? "+$" : "$") + Math.abs(n).toFixed(0);
+  const money = (n, sign = true) => n == null ? "–" : (n < 0 ? "−$" : (sign && n > 0 ? "+$" : "$")) + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money0 = (n) => n == null ? "–" : (n < 0 ? "−$" : n > 0 ? "+$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
   const pct = (n) => n == null ? "–" : (n * 100).toFixed(1) + "%";
   const cls = (n) => n > 0 ? "pos" : n < 0 ? "neg" : "";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -43,7 +48,6 @@
   }
   const fmtTime = (d) => d ? d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "–";
   const coinOf = (sym) => String(sym).replace(/^.*:/, "").replace(/USDT$|USD$/, "");
-  const key = (coin, tf) => coin + "|" + tf;
 
   async function fetchCSV(gid) {
     const r = await fetch(csvUrl(gid), { cache: "no-store" });
@@ -55,37 +59,9 @@
   async function load() {
     $("updated").textContent = "Updating…";
     try {
-      const [sb, dec, lt, lab, acc, ...tabs] = await Promise.all([
-        fetchCSV(C.scoreboardGid), fetchCSV(C.decisionsGid), fetchCSV(C.LEV.tradesGid), fetchCSV(C.LEV.labGid), fetchCSV(C.LEV.accountGid), ...C.TRADE_TABS.map((t) => fetchCSV(t.gid))
-      ]);
-      // scoreboard: status per chart
-      const charts = {};
-      for (const r of sb) {
-        if (!/USDT|USD|:/.test(r[0] || "") || !r[1]) continue;
-        const coin = coinOf(r[0]);
-        const tf = { "5m": 5, "15m": 15, "30m": 30, "45m": 45, "1h": 60 }[r[1]] || num(r[12]) || parseInt(r[1]);
-        charts[key(coin, tf)] = { coin, tf, on: String(r[2]).trim().toUpperCase() === "ON" };
-      }
-      // trades
-      const trades = [];
-      tabs.forEach((rows, i) => {
-        const tf = C.TRADE_TABS[i].tf;
-        rows.slice(1).forEach((r) => {
-          if (!r[0] || !r[2]) return;
-          const coin = coinOf(r[2]);
-          const t = {
-            id: r[0], side: (r[1] || "").toUpperCase(), symbol: r[2], coin, tf,
-            entryTime: parseTime(r[4]), entry: num(r[5]), exitTime: parseTime(r[6]), exit: num(r[7]),
-            move: num(r[8]), pnl: num(r[9]), result: (r[10] || "").toUpperCase(), status: (r[11] || "").toLowerCase()
-          };
-          if (!charts[key(coin, tf)]) charts[key(coin, tf)] = { coin, tf, on: false };
-          t.live = charts[key(coin, tf)].on;
-          trades.push(t);
-        });
-      });
-      state.allTrades = trades; state.charts = charts; applyStrategy();
-      state.lev = lt.slice(1).filter((r) => r[0] && r[2]).map(levTrade);
-      state.lab = lab.slice(1).filter((r) => r[0] && r[2]).map(levTrade);
+      const [tr, lab, acc, dec] = await Promise.all([C.tradesGid, C.labGid, C.accountGid, C.decisionsGid].map(fetchCSV));
+      state.trades = tr.slice(1).filter((r) => r[0] && r[2]).map(trade);
+      state.lab = lab.slice(1).filter((r) => r[0] && r[2]).map(trade);
       state.acct = Object.fromEntries(acc.slice(1).filter((r) => r[0]).map((r) => [r[0], r[1]]));
       state.decisions = dec.slice(1).filter((r) => r[0]);
       await loadPrices();
@@ -98,233 +74,127 @@
       $("updated").textContent = "Update failed";
     }
   }
-
-  function levTrade(r) {
+  function trade(r) {
+    let p = {}; try { p = JSON.parse(r[22] || "{}"); } catch (e) { /* settings optional */ }
     return { id: r[0], side: r[1], symbol: r[2], coin: coinOf(r[2]), tf: num(r[3]), entryTime: parseTime(r[4]), entry: num(r[5]),
-      exitTime: parseTime(r[6]), exit: num(r[7]), move: num(r[8]), pnl: num(r[9]), result: r[10], status: r[11],
-      margin: num(r[12]), notional: num(r[13]), stop: num(r[15]), stage: r[17], reason: r[18], raw: r[19], version: r[23] };
+      exitTime: parseTime(r[6]), exit: num(r[7]), move: num(r[8]), pnl: num(r[9]), status: r[11],
+      margin: num(r[12]), notional: num(r[13]), half: !!r[14], stop: num(r[15]), stage: r[17], reason: r[18], raw: r[19], p, version: r[23] };
   }
-  function levUnreal(t) {
-    const p = state.prices[t.symbol.replace(/^.*:/, "")];
-    if (p == null || !t.entry) return null;
-    const mv = (t.side === "LONG" ? 1 : -1) * (p - t.entry) / t.entry;
-    return { price: p, move: mv, pnl: t.notional * mv - t.notional * 0.001 };
-  }
-
   async function loadPrices() {
-    const syms = [...new Set([...state.allTrades, ...state.lev].filter((t) => t.status === "open" && /BINANCE/i.test(t.symbol)).map((t) => t.symbol.replace(/^.*:/, "")))];
-    if (!syms.length || !C.livePriceUrl) return;
+    const syms = [...new Set(state.trades.filter((t) => t.status === "open").map((t) => t.coin + "USDT"))];
+    if (!syms.length) return;
     try {
-      const r = await fetch(C.livePriceUrl + "?symbols=" + encodeURIComponent(JSON.stringify(syms)));
-      const j = await r.json();
+      const j = await (await fetch(C.livePriceUrl + "?symbols=" + encodeURIComponent(JSON.stringify(syms)))).json();
       (Array.isArray(j) ? j : []).forEach((p) => (state.prices[p.symbol] = parseFloat(p.price)));
     } catch (e) { /* prices optional */ }
   }
-
-  function applyStrategy() {
-    state.trades = state.allTrades;
-    $("strat-note").textContent = "Test started " + fmtTime(parseTime(C.startedAt)) + " IST. Paper trading only.";
-  }
-
   function unreal(t) {
-    const p = state.prices[t.symbol.replace(/^.*:/, "")];
-    if (p == null || !t.entry) return null;
-    const mv = t.side === "LONG" ? (p - t.entry) / t.entry : (t.entry - p) / t.entry;
-    return { price: p, move: mv, pnl: mv * C.tradeSize - C.feePerTrade };
+    const price = state.prices[t.coin + "USDT"];
+    if (price == null || !t.entry) return null;
+    const mv = (t.side === "LONG" ? 1 : -1) * (price - t.entry) / t.entry * 100;
+    const f = t.half ? (t.p.frac || 0) / 100 : 0, all = f * (t.p.tp1 || 0) + (1 - f) * mv;
+    return { price, move: mv, pnl: t.notional * (all - C.feePct) / 100 };
   }
+
+  // ---------- numbers ----------
+  const closedOf = (l) => l.filter((t) => t.status === "closed" && t.pnl != null);
+  function stats(list) {
+    const c = closedOf(list), sum = (l) => l.reduce((a, t) => a + t.pnl, 0);
+    const w = c.filter((t) => t.pnl > 0), l = c.filter((t) => t.pnl <= 0), gl = -sum(l);
+    return { n: c.length, wins: w.length, pnl: sum(c), wr: c.length ? w.length / c.length : null, pf: gl > 0 ? sum(w) / gl : null,
+      per: c.length ? c.reduce((a, t) => a + t.pnl / t.notional * 100, 0) / c.length : null,
+      avgW: w.length ? sum(w) / w.length : null, avgL: l.length ? sum(l) / l.length : null };
+  }
+  const p2 = (n) => n == null ? "–" : (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(n).toFixed(2) + "%";
+  const td = (v, c) => `<td class="num ${c || ""}">${v}</td>`;
 
   // ---------- render ----------
-  function stats(list) {
-    const closed = list.filter((t) => t.status === "closed" && t.pnl != null);
-    const wins = closed.filter((t) => t.pnl > 0).length;
-    const pnl = closed.reduce((a, t) => a + t.pnl, 0);
-    const gw = closed.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0);
-    const gl = -closed.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
-    return { closed: closed.length, wins, pnl, wr: closed.length ? wins / closed.length : null, pf: gl ? gw / gl : null,
-      avgW: wins ? gw / wins : null, avgL: closed.length - wins ? -gl / (closed.length - wins) : null };
-  }
-
   function render() {
-    const live = state.trades.filter((t) => t.live);
-    const sL = stats(live), sA = stats(state.trades);
-    const open = state.trades.filter((t) => t.status === "open");
+    const ac = state.acct, s = stats(state.trades), open = state.trades.filter((t) => t.status === "open");
     const ur = open.map(unreal).filter(Boolean).reduce((a, u) => a + u.pnl, 0);
-    const nLive = Object.values(state.charts).filter((c) => c.on).length;
-    const nAll = Object.keys(state.charts).length;
+    const value = C.start + s.pnl + ur, ret = (value / C.start - 1) * 100, max = ac["Max open trades"] || 10;
+    const peak = Math.max(num(ac["Peak value"]) || C.start, C.start), brake = peak * (1 - (num(ac["Safety brake %"]) || 10) / 100);
+    $("note").textContent = "Test started " + fmtTime(parseTime(C.startedAt)) + " IST. " + (ac.Status === "ACTIVE" ? "Taking new trades." : "PAUSED by the safety brake: no new trades.") +
+      " Targets and stops checked " + fmtTime(parseTime(ac["Last run"])) + ".";
     $("kpis").innerHTML = [
-      ["Live P&L after fees", money(sL.pnl), cls(sL.pnl), sL.closed + " closed trades on " + nLive + " live charts"],
-      ["Win rate", pct(sL.wr), "", sL.wins + " wins · " + (sL.closed - sL.wins) + " losses"],
-      ["Profit factor", sL.pf == null ? "–" : sL.pf.toFixed(2), sL.pf >= 1 ? "pos" : sL.pf ? "neg" : "", "Avg win " + money(sL.avgW) + " · avg loss " + money(sL.avgL)],
-      ["Open trades", String(open.length), "", "Unrealised " + money(ur)],
-      ["All charts incl. paused", money(sA.pnl), cls(sA.pnl), sA.closed + " trades incl. " + (nAll - nLive) + " paused charts"]
-    ].map(([l, v, c, s]) => `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join("");
-    renderCompare(); renderLab(); renderLev();
-    renderHeat(); renderEquity(); renderRanking(); renderOpen(open); renderFilters(); renderTrades(); renderDecisions();
+      ["Account value", money(value, false), "", p2(ret) + " on " + money0(C.start).replace("+", "")],
+      ["Closed P&L after fees", money(s.pnl), cls(s.pnl), s.n + " closed trades"],
+      ["Win rate", pct(s.wr), "", s.wins + " wins · " + (s.n - s.wins) + " losses"],
+      ["Profit factor", s.pf == null ? "–" : s.pf.toFixed(2), s.pf == null ? "" : s.pf >= 1 ? "pos" : "neg", "Avg win " + money(s.avgW) + " · avg loss " + money(s.avgL)],
+      ["Open trades", open.length + " of " + max, "", "Unrealised " + money(ur)],
+      ["Safety brake", money(brake, false), ac.Status === "ACTIVE" ? "" : "neg", "New trades pause at this value"]
+    ].map(([l, v, c, x]) => `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${x}</div></div>`).join("");
+    renderEquity(); renderLab(); renderTf(); renderHeat(); renderOpen(open); renderFilters(); renderTrades(); renderDecisions();
   }
 
-  function drop(list, start) {
-    let run = start, peak = start, worst = 0;
-    series(list).forEach((p) => { run = start + p.y; peak = Math.max(peak, run); worst = Math.min(worst, (run - peak) / peak); });
-    return worst;
-  }
-  function renderCompare() {
-    const A = state.trades, B = state.lev, a = stats(A), b = stats(B);
-    const ao = A.filter((t) => t.status === "open"), bo = B.filter((t) => t.status === "open");
-    const au = ao.map(unreal).filter(Boolean).reduce((s, u) => s + u.pnl, 0), bu = bo.map(levUnreal).filter(Boolean).reduce((s, u) => s + u.pnl, 0);
-    const p2 = (n) => n == null ? "–" : (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(n * 100).toFixed(2) + "%";
-    const per = (l) => { const c = l.filter((t) => t.status === "closed" && t.pnl != null); return c.length ? c.reduce((s, t) => s + t.pnl / (t.notional || C.tradeSize), 0) / c.length : null; };
-    const row = (l, x, y, cx, cy) => `<tr><td>${l}</td><td class="num ${cx || ""}">${x}</td><td class="num ${cy || ""}">${y}</td></tr>`;
-    const rA = (a.pnl + au) / C.plainCapital, rB = (b.pnl + bu) / C.LEV.start;
-    $("cmp").innerHTML = "<tr><th></th><th class='num'>$1,000 per trade, no leverage</th><th class='num'>$10,000 account, 5x</th></tr>" +
-      row("How it trades", "Max 10 trades, exit on opposite signal", "10% margin, max 10 trades, moving stop") +
-      row("Total P&amp;L incl. open trades", money(a.pnl + au), money(b.pnl + bu), cls(a.pnl + au), cls(b.pnl + bu)) +
-      row("Return on capital", p2(rA), p2(rB), cls(rA), cls(rB)) +
-      row("Closed P&amp;L after fees", money(a.pnl), money(b.pnl), cls(a.pnl), cls(b.pnl)) +
-      row("Closed trades", a.closed, b.closed) + row("Open trades", ao.length + " of " + C.plainMaxOpen, bo.length + " of " + (state.acct["Max open trades"] || 10)) +
-      row("Win rate", pct(a.wr), pct(b.wr)) + row("Profit factor", a.pf == null ? "–" : a.pf.toFixed(2), b.pf == null ? "–" : b.pf.toFixed(2)) +
-      row("Average result per trade (% of position)", p2(per(A)), p2(per(B)), cls(per(A)), cls(per(B))) +
-      row("Biggest fall from peak (closed)", p2(drop(A, C.plainCapital)), p2(drop(B, C.LEV.start)));
-    $("cmp-note").textContent = "Both accounts take at most 10 trades at a time and are measured on $10,000.";
-    const all = [...series(A).map((p) => ({ x: p.x, a: p.y / C.plainCapital * 100 })), ...series(B).map((p) => ({ x: p.x, b: p.y / C.LEV.start * 100 }))].sort((m, n) => m.x - n.x);
-    let la = 0, lb = 0; const pa = [0], pb = [0], lab = ["Start"];
-    all.forEach((p) => { if (p.a != null) la = p.a; if (p.b != null) lb = p.b; pa.push(+la.toFixed(3)); pb.push(+lb.toFixed(3)); lab.push(fmtTime(p.x)); });
-    if (cmpChart) cmpChart.destroy();
-    const ds = (label, data, col) => ({ label, data, borderColor: col, backgroundColor: col, pointRadius: 0, borderWidth: 2, stepped: true });
-    cmpChart = new Chart($("cmpchart"), { type: "line", data: { labels: lab, datasets: [ds("No leverage", pa, "#60a5fa"), ds("5x account", pb, "#f59e0b")] },
-      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
-        plugins: { legend: { labels: { color: tickColor, boxWidth: 12 } }, tooltip: { callbacks: { label: (c) => c.dataset.label + " " + c.parsed.y.toFixed(2) + "%" } } },
-        scales: { x: { ticks: { color: tickColor, maxTicksLimit: 6 }, grid: { color: gridColor } }, y: { ticks: { color: tickColor, callback: (v) => +v.toFixed(2) + "%" }, grid: { color: gridColor } } } } });
-  }
-
-  function renderLab() {
-    const by = {};
-    state.lab.forEach((t) => { (by[t.raw] = by[t.raw] || {})[t.version] = t; });
-    const sets = { TIGHT: [], BASE: [], WIDE: [], NONE: [] };
-    Object.values(by).forEach((g) => {
-      const four = [g.TIGHT, g.BASE, g.WIDE, g.NONE];
-      if (four.every((t) => t && t.status === "closed" && t.pnl != null)) ["TIGHT", "BASE", "WIDE", "NONE"].forEach((k, i) => sets[k].push(four[i]));
-    });
-    const name = { TIGHT: "Tight (1.5 ATR)", BASE: "Medium (2 ATR)", WIDE: "Wide (3 ATR)", NONE: "No stop" };
-    const used = { 1.5: "TIGHT", 2: "BASE", 3: "WIDE" }[num(state.acct.START_ATR)];
-    if (used) name[used] += " · in use";
-    const n = sets.BASE.length;
-    $("lab").innerHTML = "<tr><th>Stop</th><th class='num'>Trades</th><th class='num'>Win rate</th><th class='num'>P&amp;L</th></tr>" +
-      Object.keys(sets).map((k) => { const s = stats(sets[k]); return `<tr><td>${name[k]}</td><td class="num">${n}</td><td class="num">${pct(s.wr)}</td><td class="num ${cls(s.pnl)}">${n ? money(s.pnl) : "–"}</td></tr>`; }).join("");
-  }
-
-  function renderLev() {
-    const ac = state.acct, open = state.lev.filter((t) => t.status === "open"), closed = state.lev.filter((t) => t.status === "closed").sort((a, b) => b.exitTime - a.exitTime);
-    $("lev-note").textContent = "Balance " + money(num(ac["Balance (closed trades)"]), false) + " · margin in use " + money(num(ac["Margin in use"]), false) + " · " +
-      (ac.Status === "ACTIVE" ? "taking new trades" : "PAUSED by the safety brake") + " · stops checked " + fmtTime(parseTime(ac["Last run"]));
-    const chart = (t) => `<td>${esc(t.coin)} ${tfLabel(t.tf)}</td><td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${t.side}</span></td>`;
-    $("levopen").innerHTML = open.length ? "<tr><th>Chart</th><th>Side</th><th>Opened</th><th class='num'>Position</th><th class='num'>Entry</th><th class='num'>Now</th><th class='num'>Stop</th><th>Stop stage</th><th class='num'>Unrealised</th></tr>" +
-      open.map((t) => { const u = levUnreal(t); return `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td><td class="num">${money(t.notional, false)}</td><td class="num">${t.entry}</td><td class="num">${u ? u.price : "–"}</td>
-        <td class="num">${t.stop == null ? "–" : +t.stop.toPrecision(7)}</td><td><span class="tag ${t.stage === "Initial stop" ? "paused" : "lock"}">${esc(t.stage)}</span></td><td class="num ${u ? cls(u.pnl) : ""}">${u ? money(u.pnl) : "–"}</td></tr>`; }).join("") : `<tr><td class="empty">No open trades right now</td></tr>`;
-    $("levclosed").innerHTML = closed.length ? "<tr><th>Chart</th><th>Side</th><th>Entry</th><th>Exit</th><th class='num'>Entry price</th><th class='num'>Exit price</th><th>Why it closed</th><th class='num'>Move</th><th class='num'>P&amp;L</th></tr>" +
-      closed.slice(0, 50).map((t) => `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td><td>${fmtTime(t.exitTime)}</td><td class="num">${t.entry}</td><td class="num">${+Number(t.exit).toPrecision(7)}</td><td>${esc(t.reason)}</td>
-        <td class="num ${cls(t.move)}">${t.move == null ? "–" : t.move.toFixed(2) + "%"}</td><td class="num ${cls(t.pnl)}">${money(t.pnl)}</td></tr>`).join("") : `<tr><td class="empty">No closed trades yet</td></tr>`;
-  }
-
-  function renderHeat() {
-    const coins = [], tfs = new Set();
-    Object.values(state.charts).forEach((c) => { if (!coins.includes(c.coin)) coins.push(c.coin); tfs.add(c.tf); });
-    const tfList = [...tfs].sort((a, b) => a - b);
-    let h = "<tr><th></th>" + tfList.map((t) => `<th>${tfLabel(t)}</th>`).join("") + "</tr>";
-    for (const coin of coins) {
-      h += `<tr><th class="coin">${esc(coin)}</th>`;
-      for (const tf of tfList) {
-        const ch = state.charts[key(coin, tf)];
-        if (!ch) { h += `<td class="c-na">·</td>`; continue; }
-        const list = state.trades.filter((t) => t.coin === coin && t.tf === tf);
-        const s = stats(list), op = list.filter((t) => t.status === "open").length;
-        let c = !ch.on ? "c-off" : s.closed === 0 ? "c-new" : s.pnl >= 0 ? "c-pos" : "c-neg";
-        const main = s.closed ? money0(s.pnl) : op ? "open" : "new";
-        const sub = s.closed ? s.closed + " · " + Math.round(s.wr * 100) + "%" : op ? op + " open" : "waiting";
-        h += `<td class="${c}" data-coin="${esc(coin)}" data-tf="${tf}" title="${esc(coin)} ${tfLabel(tf)}: ${s.closed} closed, ${op} open">${main}<span class="sub">${sub}</span></td>`;
-      }
-      h += "</tr>";
-    }
-    $("heat").innerHTML = h;
-  }
-
-  function series(list) {
-    const closed = list.filter((t) => t.status === "closed" && t.pnl != null && t.exitTime).sort((a, b) => a.exitTime - b.exitTime);
-    let run = 0; return closed.map((t) => { run += t.pnl; return { x: t.exitTime, y: +run.toFixed(2) }; });
-  }
-
-  const gridColor = "rgba(142,152,189,.12)", tickColor = "#8e98bd";
   function renderEquity() {
-    const list = state.eqMode === "live" ? state.trades.filter((t) => t.live) : state.trades;
-    const pts = series(list);
-    const labels = pts.map((p) => fmtTime(p.x)), data = pts.map((p) => p.y);
-    const last = data.length ? data[data.length - 1] : 0;
-    const col = last >= 0 ? "#22c55e" : "#f43f5e";
+    const c = closedOf(state.trades).sort((a, b) => a.exitTime - b.exitTime);
+    let run = C.start; const data = [run], labels = ["Start"];
+    c.forEach((t) => { run += t.pnl; data.push(+run.toFixed(2)); labels.push(fmtTime(t.exitTime)); });
+    const col = run >= C.start ? "#22c55e" : "#f43f5e";
     if (eqChart) eqChart.destroy();
     eqChart = new Chart($("equity"), {
       type: "line",
-      data: { labels, datasets: [{ data, borderColor: col, backgroundColor: col + "22", fill: true, tension: .25, pointRadius: 0, borderWidth: 2 }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: (c) => "Cumulative " + money(c.parsed.y) } } },
-        scales: { x: { ticks: { color: tickColor, maxTicksLimit: 6 }, grid: { color: gridColor } },
-          y: { ticks: { color: tickColor, callback: (v) => "$" + v }, grid: { color: gridColor } } } }
+      data: { labels, datasets: [{ data, borderColor: col, backgroundColor: col + "22", fill: true, pointRadius: data.length < 2 ? 3 : 0, borderWidth: 2 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => "Balance " + money(x.parsed.y, false) } } },
+        scales: { x: { ticks: { color: tickColor, maxTicksLimit: 5 }, grid: { color: gridColor } },
+          y: { ticks: { color: tickColor, callback: (v) => "$" + Number(v).toLocaleString("en-US") }, grid: { color: gridColor } } } }
     });
   }
 
-  function renderRanking() {
-    const rows = Object.values(state.charts).map((c) => {
-      const s = stats(state.trades.filter((t) => t.coin === c.coin && t.tf === c.tf));
-      return { label: c.coin + " " + tfLabel(c.tf) + (c.on ? "" : " (paused)"), pnl: s.pnl, n: s.closed };
-    }).filter((r) => r.n > 0).sort((a, b) => b.pnl - a.pnl);
-    if (rankChart) rankChart.destroy();
-    rankChart = new Chart($("ranking"), {
-      type: "bar",
-      data: { labels: rows.map((r) => r.label), datasets: [{ data: rows.map((r) => +r.pnl.toFixed(2)),
-        backgroundColor: rows.map((r) => r.pnl >= 0 ? "#22c55eaa" : "#f43f5eaa"), borderRadius: 4 }] },
-      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: (c) => money(c.parsed.x) + " over " + rows[c.dataIndex].n + " trades" } } },
-        scales: { x: { ticks: { color: tickColor, callback: (v) => "$" + v }, grid: { color: gridColor } },
-          y: { ticks: { color: tickColor, font: { size: 11 } }, grid: { display: false } } } }
-    });
+  function renderLab() {
+    const by = {}, keys = Object.keys(EXITS), sets = Object.fromEntries(keys.map((k) => [k, []]));
+    state.lab.forEach((t) => { (by[t.raw] = by[t.raw] || {})[t.version] = t; });
+    const groups = Object.values(by), done = groups.filter((g) => keys.every((k) => g[k] && g[k].status === "closed" && g[k].pnl != null));
+    done.forEach((g) => keys.forEach((k) => sets[k].push(g[k])));
+    $("lab").innerHTML = "<tr><th>Exit</th><th class='num'>Win rate</th><th class='num'>P&amp;L</th><th class='num'>Avg / trade</th><th class='num'>Backtest avg</th></tr>" +
+      keys.map((k) => { const s = stats(sets[k]); return `<tr><td>${EXITS[k]}</td>${td(pct(s.wr))}${td(s.n ? money(s.pnl) : "–", cls(s.pnl))}${td(p2(s.per), cls(s.per))}${td(p2(C.backtest[k]), cls(C.backtest[k]))}</tr>`; }).join("");
+    $("lab-note").textContent = done.length + " of " + groups.length + " signals have finished under all four exits; only those are compared. Averages are % of the position, after fees.";
   }
 
+  function renderTf() {
+    $("bytf").innerHTML = "<tr><th>Timeframe</th><th class='num'>Closed</th><th class='num'>Open</th><th class='num'>Win rate</th><th class='num'>Profit factor</th><th class='num'>Avg / trade</th><th class='num'>P&amp;L</th></tr>" +
+      C.timeframes.map((tf) => { const l = state.trades.filter((t) => t.tf === tf), s = stats(l);
+        return `<tr><td>${tfLabel(tf)}</td>${td(s.n)}${td(l.length - s.n)}${td(pct(s.wr))}${td(s.pf == null ? "–" : s.pf.toFixed(2))}${td(p2(s.per), cls(s.per))}${td(s.n ? money(s.pnl) : "–", cls(s.pnl))}</tr>`; }).join("");
+  }
+
+  function renderHeat() {
+    const paused = String(state.acct["Paused charts"] || "").split(",").map((x) => x.trim());
+    $("heat").innerHTML = "<tr><th></th>" + C.timeframes.map((t) => `<th>${tfLabel(t)}</th>`).join("") + "</tr>" + C.coins.map((coin) =>
+      `<tr><th class="coin">${coin}</th>` + C.timeframes.map((tf) => {
+        const l = state.trades.filter((t) => t.coin === coin && t.tf === tf), s = stats(l), op = l.length - s.n;
+        const off = paused.includes(coin + "USDT|" + tf), c = off ? "c-off" : !s.n ? "c-new" : s.pnl >= 0 ? "c-pos" : "c-neg";
+        return `<td class="${c}" data-coin="${coin}" data-tf="${tf}">${s.n ? money0(s.pnl) : op ? "open" : "new"}<span class="sub">${off ? "paused" : s.n ? s.n + " · " + Math.round(s.wr * 100) + "%" : op ? op + " open" : "waiting"}</span></td>`;
+      }).join("") + "</tr>").join("");
+  }
+
+  const chart = (t) => `<td>${esc(t.coin)} ${tfLabel(t.tf)}</td><td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${esc(t.side)}</span></td>`;
+  const px = (n) => n == null ? "–" : +n.toPrecision(7);
   function renderOpen(open) {
-    if (!open.length) { $("open").innerHTML = `<tr><td class="empty">No open trades right now</td></tr>`; return; }
-    open.sort((a, b) => (b.entryTime || 0) - (a.entryTime || 0));
-    $("open").innerHTML = "<tr><th>Chart</th><th>Side</th><th>Opened</th><th class='num'>Entry</th><th class='num'>Now</th><th class='num'>Move</th><th class='num'>Unrealised</th></tr>" +
-      open.map((t) => { const u = unreal(t);
-        return `<tr><td>${esc(t.coin)} ${tfLabel(t.tf)} ${t.live ? "" : "<span class='tag paused'>paused</span>"}</td>
-        <td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${t.side}</span></td><td>${fmtTime(t.entryTime)}</td>
-        <td class="num">${t.entry ?? "–"}</td><td class="num">${u ? u.price : "–"}</td>
-        <td class="num ${u ? cls(u.move) : ""}">${u ? (u.move * 100).toFixed(2) + "%" : "–"}</td>
-        <td class="num ${u ? cls(u.pnl) : ""}">${u ? money(u.pnl) : "–"}</td></tr>`; }).join("");
+    $("open-note").textContent = "Margin in use " + money(num(state.acct["Margin in use"]) || 0, false) + " · latest Binance price";
+    open.sort((a, b) => b.entryTime - a.entryTime);
+    $("open").innerHTML = open.length ? "<tr><th>Chart</th><th>Side</th><th>Opened</th><th class='num'>Position</th><th class='num'>Entry</th><th class='num'>Now</th><th class='num'>Stop</th><th>Stage</th><th class='num'>Move</th><th class='num'>Unrealised</th></tr>" +
+      open.map((t) => { const u = unreal(t); return `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td>${td(money(t.notional, false))}${td(px(t.entry))}${td(u ? px(u.price) : "–")}${td(px(t.stop))}<td><span class="tag ${t.half ? "lock" : "paused"}">${esc(t.stage)}</span></td>${td(u ? p2(u.move) : "–", u ? cls(u.move) : "")}${td(u ? money(u.pnl) : "–", u ? cls(u.pnl) : "")}</tr>`; }).join("")
+      : `<tr><td class="empty">No open trades right now</td></tr>`;
   }
 
   function renderFilters() {
-    const coins = [...new Set(state.trades.map((t) => t.coin))].sort();
-    const tfs = [...new Set(state.trades.map((t) => t.tf))].sort((a, b) => a - b);
-    const keep = (id, html) => { const v = $(id).value; $(id).innerHTML = html; if ([...$(id).options].some((o) => o.value === v)) $(id).value = v; };
-    keep("f-coin", `<option value="">All coins</option>` + coins.map((c) => `<option>${c}</option>`).join(""));
-    keep("f-tf", `<option value="">All timeframes</option>` + tfs.map((t) => `<option value="${t}">${tfLabel(t)}</option>`).join(""));
+    const keep = (id, first, opts) => { const v = $(id).value; $(id).innerHTML = `<option value="">${first}</option>` + opts.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join(""); if (opts.some((o) => String(o[0]) === v)) $(id).value = v; };
+    keep("f-coin", "All coins", C.coins.map((c) => [c, c]));
+    keep("f-tf", "All timeframes", C.timeframes.map((t) => [t, tfLabel(t)]));
+    keep("f-why", "All reasons", [...new Set(closedOf(state.trades).map((t) => t.reason))].sort().map((r) => [r, r]));
   }
-
   function renderTrades() {
-    const fc = $("f-coin").value, ft = $("f-tf").value, fr = $("f-res").value, fl = $("f-live").value;
-    let list = state.trades.filter((t) => (!fc || t.coin === fc) && (!ft || t.tf === +ft) && (!fl || t.live) &&
-      (!fr || (fr === "open" ? t.status === "open" : t.result === fr)));
-    list.sort((a, b) => (b.exitTime || b.entryTime || 0) - (a.exitTime || a.entryTime || 0));
+    const fc = $("f-coin").value, ft = $("f-tf").value, fw = $("f-why").value;
+    const list = closedOf(state.trades).filter((t) => (!fc || t.coin === fc) && (!ft || t.tf === +ft) && (!fw || t.reason === fw)).sort((a, b) => b.exitTime - a.exitTime);
     const s = stats(list);
-    $("trades-sum").innerHTML = `${list.length} trades · ${s.closed} closed · win rate ${pct(s.wr)} · P&L after fees <b class="${cls(s.pnl)}">${money(s.pnl)}</b>`;
-    const rows = list.slice(0, state.shown);
-    $("trades").innerHTML = rows.length ? "<tr><th>Chart</th><th>Side</th><th>Entry</th><th>Exit</th><th class='num'>Entry price</th><th class='num'>Exit price</th><th class='num'>Move</th><th class='num'>P&L</th></tr>" +
-      rows.map((t) => `<tr><td>${esc(t.coin)} ${tfLabel(t.tf)} ${t.live ? "" : "<span class='tag paused'>paused</span>"}</td>
-        <td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${t.side}</span></td>
-        <td>${fmtTime(t.entryTime)}</td><td>${t.status === "open" ? "<i class='muted'>open</i>" : fmtTime(t.exitTime)}</td>
-        <td class="num">${t.entry ?? "–"}</td><td class="num">${t.exit ?? "–"}</td>
-        <td class="num ${cls(t.move)}">${t.move == null ? "–" : t.move.toFixed(2) + "%"}</td>
-        <td class="num ${cls(t.pnl)}">${money(t.pnl)}</td></tr>`).join("") : `<tr><td class="empty">No trades match</td></tr>`;
+    $("trades-sum").innerHTML = `${s.n} trades · win rate ${pct(s.wr)} · P&amp;L after fees <b class="${cls(s.pnl)}">${money(s.pnl)}</b>`;
+    $("trades").innerHTML = list.length ? "<tr><th>Chart</th><th>Side</th><th>Entry</th><th>Exit</th><th class='num'>Entry price</th><th class='num'>Average exit</th><th>Why it closed</th><th class='num'>Move</th><th class='num'>P&amp;L</th></tr>" +
+      list.slice(0, state.shown).map((t) => `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td><td>${fmtTime(t.exitTime)}</td>${td(px(t.entry))}${td(px(t.exit))}<td>${esc(t.reason)}</td>${td(p2(t.move), cls(t.move))}${td(money(t.pnl), cls(t.pnl))}</tr>`).join("")
+      : `<tr><td class="empty">No closed trades yet</td></tr>`;
     $("more").hidden = list.length <= state.shown;
   }
-
   function renderDecisions() {
     const d = state.decisions.slice().reverse();
     $("decisions").innerHTML = d.map((r) => `<li><div class="d-h"><span class="muted small">${esc(r[0])}</span>
@@ -334,19 +204,13 @@
 
   // ---------- events ----------
   $("refresh").addEventListener("click", load);
-  ["f-coin", "f-tf", "f-res", "f-live"].forEach((id) => $(id).addEventListener("change", () => { state.shown = 50; renderTrades(); }));
+  ["f-coin", "f-tf", "f-why"].forEach((id) => $(id).addEventListener("change", () => { state.shown = 50; renderTrades(); }));
   $("more").addEventListener("click", () => { state.shown += 100; renderTrades(); });
-  document.querySelectorAll("[data-eq]").forEach((b) => b.addEventListener("click", () => {
-    document.querySelectorAll("[data-eq]").forEach((x) => x.classList.toggle("on", x === b));
-    state.eqMode = b.dataset.eq; renderEquity();
-  }));
   $("heat").addEventListener("click", (e) => {
-    const td = e.target.closest("td[data-coin]"); if (!td) return;
-    $("f-coin").value = td.dataset.coin; $("f-tf").value = td.dataset.tf; $("f-res").value = ""; $("f-live").value = "";
-    state.shown = 50; renderTrades();
+    const c = e.target.closest("td[data-coin]"); if (!c) return;
+    $("f-coin").value = c.dataset.coin; $("f-tf").value = c.dataset.tf; $("f-why").value = ""; state.shown = 50; renderTrades();
     $("trades").scrollIntoView({ behavior: "smooth", block: "start" });
   });
-
   $("title").textContent = C.title; document.title = C.title; $("subtitle").textContent = C.subtitle;
   if (window.Chart) { Chart.defaults.font.family = "Inter, system-ui, sans-serif"; Chart.defaults.color = tickColor; }
   load();

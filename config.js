@@ -1,37 +1,27 @@
-// Dashboard settings. To add a new market (stocks, forex, another strategy),
-// publish its trade tab from the Google Sheet (File > Share > Publish to web)
-// and add a line to TRADE_TABS with the tab's gid.
+// Dashboard settings. Tabs come from the published Google Sheet (File > Share > Publish to web).
 window.DASH_CONFIG = {
-  title: "KNN SuperTrend paper trading",
-  subtitle: "AI-SuperTrend (KNN Machine Learning), confirmed Long/Short signals · two paper accounts side by side",
+  title: "AA Adaptive ST paper trading",
+  subtitle: "AA Adaptive ST Auto-ADX signals · $10,000 paper account · 5% per trade at 5x",
 
   // Published-to-web id of the Google Sheet (the part after /d/e/)
   publishedId: "2PACX-1vQoefKPRX6pdJOZfkfbRSNAOg9OyZmyTTqIxfwJLe4mcBCyyFr-mD5tWI9QZQa_yJNY-M-HN5eaw_3W",
-
-  scoreboardGid: "777",
+  tradesGid: "500",
+  labGid: "501",
+  accountGid: "503",
   decisionsGid: "374464774",
 
-  // One entry per trades tab. tf = minutes.
-  TRADE_TABS: [
-    { name: "Trades 15m", gid: "204", tf: 15 },
-    { name: "Trades 30m", gid: "0", tf: 30 },
-    { name: "Trades 45m", gid: "45", tf: 45 },
-    { name: "Trades 1h", gid: "60", tf: 60 }
-  ],
-
-  // The $10,000 paper account with 5x leverage and a moving stop.
-  LEV: { tradesGid: "500", labGid: "501", accountGid: "503", start: 10000 },
-  // Capital the $1,000 test needs with its maximum of 10 trades open.
-  plainCapital: 10000,
-  plainMaxOpen: 10,
+  coins: ["ETH", "BTC", "BNB", "XRP", "SOL", "TRX", "HYPE", "ZEC", "DOGE"],
+  timeframes: [5, 15, 30, 60],
+  start: 10000,
+  feePct: 0.1, // both sides together, % of the position
 
   // When the test started (IST), shown on the page.
-  startedAt: "12/27/2026 6:40:00",
-
-  tradeSize: 1000,
-  feePerTrade: 1,
+  startedAt: "12/28/2026 22:30:00",
   refreshSeconds: 60,
 
-  // Live prices for open trades (crypto only). Symbols are matched without the exchange prefix.
+  // 180-day backtest, average result per trade after fees (% of position)
+  backtest: { PLAN: -0.10, WIDE_STOP: -0.11, RUNNER: -0.09, REVERSE: -0.08 },
+
+  // Live prices for open trades. Symbols are matched without the exchange prefix.
   livePriceUrl: "https://data-api.binance.vision/api/v3/ticker/price"
 };

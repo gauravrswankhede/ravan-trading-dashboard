@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KNN SuperTrend paper trading</title>
+<title>AA Adaptive ST paper trading</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f172a'/><path d='M6 22l6-7 5 4 9-10' stroke='%2322c55e' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,7 +14,7 @@
 <header class="top">
   <div class="wrap top-in">
     <div>
-      <h1 id="title">KNN SuperTrend paper trading</h1>
+      <h1 id="title">AA Adaptive ST paper trading</h1>
       <p id="subtitle" class="muted"></p>
     </div>
     <div class="top-actions">
@@ -26,113 +26,57 @@
 
 <main class="wrap">
   <div id="error" class="error" hidden></div>
-
-  <p id="strat-note" class="muted small started"></p>
-
-  <section class="card">
-    <div class="card-h">
-      <h2>Side by side</h2>
-      <p class="muted small">Same KNN SuperTrend signals, two ways of trading them</p>
-    </div>
-    <div class="table-scroll"><table class="tbl cmp" id="cmp"></table></div>
-    <p class="muted small" id="cmp-note"></p>
-  </section>
-
-  <div class="two">
-    <section class="card">
-      <div class="card-h">
-        <h2>Return on capital</h2>
-        <p class="muted small">Closed trades, after fees</p>
-      </div>
-      <div class="chart-box"><canvas id="cmpchart"></canvas></div>
-    </section>
-    <section class="card">
-      <div class="card-h">
-        <h2>Which stop works best?</h2>
-        <p class="muted small">Every signal, $1,000 each</p>
-      </div>
-      <div class="table-scroll"><table class="tbl lab" id="lab"></table></div>
-      <p class="muted small">Only signals finished in all four versions are counted, so the comparison is fair.</p>
-    </section>
-  </div>
-
-  <section class="card">
-    <div class="card-h">
-      <h2>$10,000 account: open trades</h2>
-      <p class="muted small" id="lev-note"></p>
-    </div>
-    <div class="table-scroll"><table class="tbl" id="levopen"></table></div>
-  </section>
-
-  <section class="card">
-    <div class="card-h">
-      <h2>$10,000 account: closed trades</h2>
-      <p class="muted small">Latest 50</p>
-    </div>
-    <div class="table-scroll"><table class="tbl" id="levclosed"></table></div>
-  </section>
-
-  <h2 class="sect">$1,000 per trade, no leverage</h2>
+  <p id="note" class="muted small started"></p>
   <section class="kpis" id="kpis" aria-label="Key numbers"></section>
 
   <section class="card">
     <div class="card-h">
-      <h2>Live charts at a glance</h2>
-      <p class="muted small">P&amp;L after fees per coin and timeframe. Tap a cell to see its trades.</p>
+      <h2>Account balance</h2>
+      <p class="muted small">Closed trades, after fees</p>
     </div>
-    <div class="grid-scroll"><table class="heat" id="heat"></table></div>
-    <div class="legend small muted">
-      <span><i class="sw sw-pos"></i>Live, in profit</span>
-      <span><i class="sw sw-neg"></i>Live, in loss</span>
-      <span><i class="sw sw-new"></i>Live, no closed trades yet</span>
-      <span><i class="sw sw-off"></i>Paused</span>
-    </div>
+    <div class="chart-box"><canvas id="equity"></canvas></div>
   </section>
-
-  <div class="two">
-    <section class="card">
-      <div class="card-h">
-        <h2>Equity curve</h2>
-        <div class="seg" role="group" aria-label="Which charts">
-          <button type="button" class="on" data-eq="live">Live charts</button>
-          <button type="button" data-eq="all">All charts</button>
-        </div>
-      </div>
-      <div class="chart-box"><canvas id="equity"></canvas></div>
-    </section>
-    <section class="card">
-      <div class="card-h">
-        <h2>Best and worst charts</h2>
-        <p class="muted small">Closed trades, after fees</p>
-      </div>
-      <div class="chart-box"><canvas id="ranking"></canvas></div>
-    </section>
-  </div>
 
   <section class="card">
     <div class="card-h">
-      <h2>$1,000 test: open trades</h2>
-      <p class="muted small" id="open-note">Marked to the latest Binance price</p>
+      <h2>Which exit works best?</h2>
+      <p class="muted small">Same signals, $1,000 each</p>
+    </div>
+    <div class="table-scroll"><table class="tbl" id="lab"></table></div>
+    <p class="muted small" id="lab-note"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Results by timeframe</h2>
+      <p class="muted small">$10,000 account, closed trades</p>
+    </div>
+    <div class="table-scroll"><table class="tbl" id="bytf"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Coins and timeframes</h2>
+      <p class="muted small">P&amp;L after fees. Tap a cell to see its trades.</p>
+    </div>
+    <div class="grid-scroll"><table class="heat" id="heat"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Open trades</h2>
+      <p class="muted small" id="open-note"></p>
     </div>
     <div class="table-scroll"><table class="tbl" id="open"></table></div>
   </section>
 
   <section class="card">
     <div class="card-h">
-      <h2>$1,000 test: all trades</h2>
+      <h2>Closed trades</h2>
       <div class="filters">
         <select id="f-coin" aria-label="Coin"></select>
         <select id="f-tf" aria-label="Timeframe"></select>
-        <select id="f-res" aria-label="Result">
-          <option value="">All results</option>
-          <option value="WIN">Wins</option>
-          <option value="LOSS">Losses</option>
-          <option value="open">Open</option>
-        </select>
-        <select id="f-live" aria-label="Status">
-          <option value="live">Live charts only</option>
-          <option value="">Live and paused</option>
-        </select>
+        <select id="f-why" aria-label="Why it closed"></select>
       </div>
     </div>
     <p class="muted small" id="trades-sum"></p>
@@ -149,7 +93,7 @@
   </section>
 
   <footer class="muted small foot">
-    Paper trading only, no real money. Earlier tests: RAVAN Screener 2.0 (closed 27 Dec 2026) and <a href="https://gauravrswankhede.github.io/hadc-trading-dashboard/">HADC</a>. Data comes from the published copy of the tracking sheet and refreshes every minute.
+    Paper trading only, no real money. Funding charges and slippage are not included. Earlier tests: KNN SuperTrend, RAVAN Screener 2.0 and <a href="https://gauravrswankhede.github.io/hadc-trading-dashboard/">HADC</a>.
   </footer>
 </main>
 
