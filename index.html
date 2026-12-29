@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AA Adaptive ST paper trading</title>
+<title>AA + UT Bot paper trading</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f172a'/><path d='M6 22l6-7 5 4 9-10' stroke='%2322c55e' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,7 +14,7 @@
 <header class="top">
   <div class="wrap top-in">
     <div>
-      <h1 id="title">AA Adaptive ST paper trading</h1>
+      <h1 id="title">AA + UT Bot paper trading</h1>
       <p id="subtitle" class="muted"></p>
     </div>
     <div class="top-actions">
@@ -27,6 +27,7 @@
 <main class="wrap">
   <div id="error" class="error" hidden></div>
   <p id="note" class="muted small started"></p>
+  <p id="rules" class="muted small started"></p>
   <section class="kpis" id="kpis" aria-label="Key numbers"></section>
 
   <section class="card">
@@ -39,8 +40,8 @@
 
   <section class="card">
     <div class="card-h">
-      <h2>Which exit works best?</h2>
-      <p class="muted small">Same signals, $1,000 each</p>
+      <h2>Old plan against other exits</h2>
+      <p class="muted small">Every AA signal, $1,000 each</p>
     </div>
     <div class="table-scroll"><table class="tbl" id="lab"></table></div>
     <p class="muted small" id="lab-note"></p>
@@ -48,7 +49,7 @@
 
   <section class="card">
     <div class="card-h">
-      <h2>Results by timeframe</h2>
+      <h2>New rules against old rules</h2>
       <p class="muted small">$10,000 account, closed trades</p>
     </div>
     <div class="table-scroll"><table class="tbl" id="bytf"></table></div>
@@ -56,7 +57,7 @@
 
   <section class="card">
     <div class="card-h">
-      <h2>Coins and timeframes</h2>
+      <h2>Results by coin</h2>
       <p class="muted small">P&amp;L after fees. Tap a cell to see its trades.</p>
     </div>
     <div class="grid-scroll"><table class="heat" id="heat"></table></div>
@@ -75,7 +76,7 @@
       <h2>Closed trades</h2>
       <div class="filters">
         <select id="f-coin" aria-label="Coin"></select>
-        <select id="f-tf" aria-label="Timeframe"></select>
+        <select id="f-tf" aria-label="Rules and signal"></select>
         <select id="f-why" aria-label="Why it closed"></select>
       </div>
     </div>

@@ -5,11 +5,14 @@
   const TF_LABEL = { 5: "5m", 15: "15m", 30: "30m", 60: "1h" };
   const tfLabel = (m) => TF_LABEL[m] || m + "m";
   const EXITS = {
-    PLAN: "The plan: 0.25% / 0.40%, stop 0.40%",
-    WIDE_STOP: "Same targets, stop 1.0%",
+    PLAN: "Old plan: 0.25% / 0.40%, stop 0.40%",
+    WIDE_STOP: "Old targets, stop 1.0%",
     RUNNER: "Let it run: trail 1% after +1.5%",
     REVERSE: "Wait for the reverse signal"
   };
+  const GROUPS = { AA: "New rules: AA 1h", UT: "New rules: UT Bot 1h", OLD: "Old rules (to 29 Dec)" };
+  const SHORT = { AA: "AA 1h", UT: "UT Bot 1h", OLD: "Old rules" };
+  const groupOf = (t) => t.p.st ? (t.version === "UT" ? "UT" : "AA") : "OLD";
   const state = { trades: [], lab: [], acct: {}, decisions: [], prices: {}, shown: 50 };
   let eqChart;
   const gridColor = "rgba(142,152,189,.12)", tickColor = "#8e98bd";
@@ -115,7 +118,8 @@
     const value = C.start + s.pnl + ur, ret = (value / C.start - 1) * 100, max = ac["Max open trades"] || 10;
     const peak = Math.max(num(ac["Peak value"]) || C.start, C.start), brake = peak * (1 - (num(ac["Safety brake %"]) || 10) / 100);
     $("note").textContent = "Test started " + fmtTime(parseTime(C.startedAt)) + " IST. " + (ac.Status === "ACTIVE" ? "Taking new trades." : "PAUSED by the safety brake: no new trades.") +
-      " Targets and stops checked " + fmtTime(parseTime(ac["Last run"])) + ".";
+      " Rules changed " + fmtTime(parseTime(C.rulesChangedAt)) + " IST. Targets and stops checked " + fmtTime(parseTime(ac["Last run"])) + ".";
+    $("rules").textContent = C.rules;
     $("kpis").innerHTML = [
       ["Account value", money(value, false), "", p2(ret) + " on " + money0(C.start).replace("+", "")],
       ["Closed P&L after fees", money(s.pnl), cls(s.pnl), s.n + " closed trades"],
@@ -154,40 +158,39 @@
   }
 
   function renderTf() {
-    $("bytf").innerHTML = "<tr><th>Timeframe</th><th class='num'>Closed</th><th class='num'>Open</th><th class='num'>Win rate</th><th class='num'>Profit factor</th><th class='num'>Avg / trade</th><th class='num'>P&amp;L</th></tr>" +
-      C.timeframes.map((tf) => { const l = state.trades.filter((t) => t.tf === tf), s = stats(l);
-        return `<tr><td>${tfLabel(tf)}</td>${td(s.n)}${td(l.length - s.n)}${td(pct(s.wr))}${td(s.pf == null ? "–" : s.pf.toFixed(2))}${td(p2(s.per), cls(s.per))}${td(s.n ? money(s.pnl) : "–", cls(s.pnl))}</tr>`; }).join("");
+    $("bytf").innerHTML = "<tr><th>Rules and signal</th><th class='num'>Closed</th><th class='num'>Open</th><th class='num'>Win rate</th><th class='num'>Profit factor</th><th class='num'>Avg / trade</th><th class='num'>P&amp;L</th></tr>" +
+      Object.keys(GROUPS).map((g) => { const l = state.trades.filter((t) => groupOf(t) === g), s = stats(l);
+        return `<tr><td>${GROUPS[g]}</td>${td(s.n)}${td(l.length - s.n)}${td(pct(s.wr))}${td(s.pf == null ? "–" : s.pf.toFixed(2))}${td(p2(s.per), cls(s.per))}${td(s.n ? money(s.pnl) : "–", cls(s.pnl))}</tr>`; }).join("");
   }
 
   function renderHeat() {
-    const paused = String(state.acct["Paused charts"] || "").split(",").map((x) => x.trim());
-    $("heat").innerHTML = "<tr><th></th>" + C.timeframes.map((t) => `<th>${tfLabel(t)}</th>`).join("") + "</tr>" + C.coins.map((coin) =>
-      `<tr><th class="coin">${coin}</th>` + C.timeframes.map((tf) => {
-        const l = state.trades.filter((t) => t.coin === coin && t.tf === tf), s = stats(l), op = l.length - s.n;
-        const off = paused.includes(coin + "USDT|" + tf), c = off ? "c-off" : !s.n ? "c-new" : s.pnl >= 0 ? "c-pos" : "c-neg";
-        return `<td class="${c}" data-coin="${coin}" data-tf="${tf}">${s.n ? money0(s.pnl) : op ? "open" : "new"}<span class="sub">${off ? "paused" : s.n ? s.n + " · " + Math.round(s.wr * 100) + "%" : op ? op + " open" : "waiting"}</span></td>`;
+    $("heat").innerHTML = "<tr><th></th>" + Object.values(SHORT).map((t) => `<th>${t}</th>`).join("") + "</tr>" + C.coins.map((coin) =>
+      `<tr><th class="coin">${coin}</th>` + Object.keys(GROUPS).map((g) => {
+        const l = state.trades.filter((t) => t.coin === coin && groupOf(t) === g), s = stats(l), op = l.length - s.n;
+        const c = !s.n ? "c-new" : s.pnl >= 0 ? "c-pos" : "c-neg";
+        return `<td class="${c}" data-coin="${coin}" data-tf="${g}">${s.n ? money0(s.pnl) : op ? "open" : "–"}<span class="sub">${s.n ? s.n + " · " + Math.round(s.wr * 100) + "%" : op ? op + " open" : g === "OLD" ? "no trades" : "waiting"}</span></td>`;
       }).join("") + "</tr>").join("");
   }
 
-  const chart = (t) => `<td>${esc(t.coin)} ${tfLabel(t.tf)}</td><td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${esc(t.side)}</span></td>`;
+  const chart = (t) => `<td>${esc(t.coin)} ${tfLabel(t.tf)} ${t.version === "UT" ? "UT Bot" : "AA"}</td><td><span class="tag ${t.side === "LONG" ? "long" : "short"}">${esc(t.side)}</span></td>`;
   const px = (n) => n == null ? "–" : +n.toPrecision(7);
   function renderOpen(open) {
     $("open-note").textContent = "Margin in use " + money(num(state.acct["Margin in use"]) || 0, false) + " · latest Binance price";
     open.sort((a, b) => b.entryTime - a.entryTime);
     $("open").innerHTML = open.length ? "<tr><th>Chart</th><th>Side</th><th>Opened</th><th class='num'>Position</th><th class='num'>Entry</th><th class='num'>Now</th><th class='num'>Stop</th><th>Stage</th><th class='num'>Move</th><th class='num'>Unrealised</th></tr>" +
-      open.map((t) => { const u = unreal(t); return `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td>${td(money(t.notional, false))}${td(px(t.entry))}${td(u ? px(u.price) : "–")}${td(px(t.stop))}<td><span class="tag ${t.half ? "lock" : "paused"}">${esc(t.stage)}</span></td>${td(u ? p2(u.move) : "–", u ? cls(u.move) : "")}${td(u ? money(u.pnl) : "–", u ? cls(u.pnl) : "")}</tr>`; }).join("")
+      open.map((t) => { const u = unreal(t); return `<tr>${chart(t)}<td>${fmtTime(t.entryTime)}</td>${td(money(t.notional, false))}${td(px(t.entry))}${td(u ? px(u.price) : "–")}${td(px(t.stop))}<td><span class="tag ${t.half || /moved/.test(t.stage) ? "lock" : "paused"}">${esc(t.stage)}</span></td>${td(u ? p2(u.move) : "–", u ? cls(u.move) : "")}${td(u ? money(u.pnl) : "–", u ? cls(u.pnl) : "")}</tr>`; }).join("")
       : `<tr><td class="empty">No open trades right now</td></tr>`;
   }
 
   function renderFilters() {
     const keep = (id, first, opts) => { const v = $(id).value; $(id).innerHTML = `<option value="">${first}</option>` + opts.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join(""); if (opts.some((o) => String(o[0]) === v)) $(id).value = v; };
     keep("f-coin", "All coins", C.coins.map((c) => [c, c]));
-    keep("f-tf", "All timeframes", C.timeframes.map((t) => [t, tfLabel(t)]));
+    keep("f-tf", "All rules", Object.entries(GROUPS));
     keep("f-why", "All reasons", [...new Set(closedOf(state.trades).map((t) => t.reason))].sort().map((r) => [r, r]));
   }
   function renderTrades() {
     const fc = $("f-coin").value, ft = $("f-tf").value, fw = $("f-why").value;
-    const list = closedOf(state.trades).filter((t) => (!fc || t.coin === fc) && (!ft || t.tf === +ft) && (!fw || t.reason === fw)).sort((a, b) => b.exitTime - a.exitTime);
+    const list = closedOf(state.trades).filter((t) => (!fc || t.coin === fc) && (!ft || groupOf(t) === ft) && (!fw || t.reason === fw)).sort((a, b) => b.exitTime - a.exitTime);
     const s = stats(list);
     $("trades-sum").innerHTML = `${s.n} trades · win rate ${pct(s.wr)} · P&amp;L after fees <b class="${cls(s.pnl)}">${money(s.pnl)}</b>`;
     $("trades").innerHTML = list.length ? "<tr><th>Chart</th><th>Side</th><th>Entry</th><th>Exit</th><th class='num'>Entry price</th><th class='num'>Average exit</th><th>Why it closed</th><th class='num'>Move</th><th class='num'>P&amp;L</th></tr>" +
